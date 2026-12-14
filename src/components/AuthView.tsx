@@ -56,22 +56,60 @@ export const AuthView: React.FC<AuthViewProps> = ({
         });
         if (signInErr) throw signInErr;
       } else {
+        const cleanName = displayName.trim() || cleanEmail.split('@')[0];
+
+        // Cria a conta já confirmada via /api/signup (sem exigir confirmação por e-mail)
+        const apiRes = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleanEmail,
+            password,
+            displayName: cleanName,
+          }),
+        }).catch(() => null);
+
+        if (apiRes && apiRes.ok) {
+          const { error: loginAfterSignUpErr } =
+            await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password,
+            });
+          if (loginAfterSignUpErr) throw loginAfterSignUpErr;
+          return;
+        }
+
+        if (apiRes && apiRes.status >= 400 && apiRes.status < 500) {
+          const payload = (await apiRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          throw new Error(payload.error || 'Erro ao criar conta.');
+        }
+
+        // Fallback direto pelo Supabase Auth caso /api/signup não esteja disponível localmente
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
           options: {
             data: {
-              display_name: displayName.trim() || cleanEmail.split('@')[0],
+              display_name: cleanName,
             },
           },
         });
         if (signUpErr) throw signUpErr;
 
         if (!data.session) {
-          setSuccessMessage(
-            'Cadastro realizado! Verifique seu e-mail para confirmar a conta e depois faça login.'
-          );
-          setMode('login');
+          const { error: autoLoginErr } =
+            await supabase.auth.signInWithPassword({
+              email: cleanEmail,
+              password,
+            });
+          if (autoLoginErr) {
+            setSuccessMessage(
+              'Conta criada! Se o login não liberar automaticamente, desative "Confirm email" em Authentication → Providers → Email no Supabase.'
+            );
+            setMode('login');
+          }
         }
       }
     } catch (err) {
