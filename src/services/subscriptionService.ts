@@ -2,7 +2,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { SubscriptionStatus, UserSubscription } from '../types/database';
 
 export const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
-export const ACCESS_PRICE_BRL = 40;
+export const ACCESS_PRICE_BRL = 51;
 
 export interface AccessEvaluation {
   hasAccess: boolean;

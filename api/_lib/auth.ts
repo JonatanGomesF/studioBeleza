@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
 export const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
-export const ACCESS_PRICE_BRL = 40;
+export const ACCESS_PRICE_BRL = 51;
 export const SUBSCRIPTION_DURATION_DAYS = 30;
 
 export function isMasterEmail(email: string | null | undefined): boolean {

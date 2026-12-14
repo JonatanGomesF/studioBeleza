@@ -54,7 +54,7 @@ const DEMO_USERS: MasterUserRecord[] = [
     trial_ends_at: null,
     paid_at: new Date(Date.now() - 5 * 86400_000).toISOString(),
     subscription_expires_at: new Date(Date.now() + 25 * 86400_000).toISOString(),
-    amount_paid: 40,
+    amount_paid: 51,
   },
   {
     user_id: 'studio-2',
@@ -169,7 +169,7 @@ export const MasterView: React.FC<MasterViewProps> = ({ accessToken }) => {
               subscription_expires_at: new Date(
                 now + 30 * 86400_000
               ).toISOString(),
-              amount_paid: 40,
+              amount_paid: 51,
             };
           }
           return {
