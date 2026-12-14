@@ -1,0 +1,86 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #F7EDE6;
+    --bg-soft: #FDF9F6;
+    --bg-surface: #FFFFFF;
+    --bg-elevated: #FAF3EE;
+    --border-subtle: #EADCD3;
+    --border-strong: #D9C3B5;
+    --text-primary: #4A332A;
+    --text-secondary: #6D4C3D;
+    --text-muted: #987C6F;
+    --accent-terracotta: #8C5E4A;
+    --accent-rose: #D4A59A;
+    --accent-gold: #C69C72;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(255, 255, 255, 0.78) 0%, transparent 42%),
+      radial-gradient(circle at 88% 14%, rgba(227, 193, 178, 0.32) 0%, transparent 38%),
+      linear-gradient(180deg, #FDF9F6 0%, #F7EDE6 48%, #F4E7DE 100%);
+    color: var(--text-primary);
+  }
+}
+
+.font-script {
+  font-family: 'Allura', cursive;
+}
+
+.font-serif-elegant {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+}
+
+.app-surface {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 14px 36px -18px rgba(74, 51, 42, 0.14);
+}
+
+.app-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-pill {
+  background-color: #FAF3EE;
+  border: 1px solid #EADCD3;
+}
+
+.safe-top {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(109, 76, 61, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(109, 76, 61, 0.38);
+}
