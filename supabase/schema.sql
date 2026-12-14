@@ -263,6 +263,43 @@ create policy "Users can read own subscription"
   using (auth.uid() = user_id);
 
 -- ----------------------------------------------------------------------------
+-- 6.1. GRANTS EXPLÍCITOS (Necessários para Publishable Key / roles anon e authenticated)
+-- ----------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+
+grant select on table public.services to anon;
+grant select, insert, update, delete on table public.services to authenticated, service_role;
+
+grant select on table public.studio_settings to anon;
+grant select, insert, update, delete on table public.studio_settings to authenticated, service_role;
+
+grant insert on table public.appointments to anon;
+grant select, insert, update, delete on table public.appointments to authenticated, service_role;
+
+grant select on table public.subscriptions to authenticated;
+grant all on table public.subscriptions to service_role;
+
+grant execute on function public.has_valid_studio_access() to anon, authenticated, service_role;
+
+-- Backfill de usuários já cadastrados em auth.users para subscriptions
+insert into public.subscriptions (user_id, email, display_name, status)
+select
+  u.id,
+  lower(coalesce(u.email, '')),
+  coalesce(
+    u.raw_user_meta_data ->> 'display_name',
+    u.raw_user_meta_data ->> 'full_name',
+    split_part(lower(coalesce(u.email, '')), '@', 1)
+  ),
+  case
+    when lower(coalesce(u.email, '')) = 'jonatan.jc1919@gmail.com' then 'active'
+    else 'expired'
+  end
+from auth.users u
+where u.email is not null
+on conflict (user_id) do nothing;
+
+-- ----------------------------------------------------------------------------
 -- 7. SEED INICIAL (Configurações + 14 Serviços do Estúdio Ramalho)
 -- ----------------------------------------------------------------------------
 insert into public.studio_settings (
