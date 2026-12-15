@@ -1,5 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getSupabaseAdmin, isMasterEmail } from './_lib/auth';
+import {
+  DEFAULT_TRIAL_DAYS,
+  getSupabaseAdmin,
+  isMasterEmail,
+} from './_lib/auth';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -67,12 +71,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (data?.user) {
+      const master = isMasterEmail(email);
+      const trialEndsAt = master
+        ? null
+        : new Date(Date.now() + DEFAULT_TRIAL_DAYS * 86400_000).toISOString();
+
       await supabaseAdmin.from('subscriptions').upsert(
         {
           user_id: data.user.id,
           email,
           display_name: displayName,
-          status: isMasterEmail(email) ? 'active' : 'expired',
+          status: master ? 'active' : 'trial',
+          trial_ends_at: trialEndsAt,
         },
         { onConflict: 'user_id' }
       );

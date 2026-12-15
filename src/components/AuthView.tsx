@@ -149,7 +149,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <p className="text-xs text-[#7E6053]">
                 {mode === 'login'
                   ? 'Acesse o painel administrativo para gerenciar agenda e serviços'
-                  : 'Crie sua conta para gerenciar o painel do estúdio'}
+                  : 'Crie sua conta e ganhe 3 dias de teste grátis imediatamente'}
               </p>
             </div>
           </div>

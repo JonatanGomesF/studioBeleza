@@ -4,6 +4,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 export const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
 export const ACCESS_PRICE_BRL = 51;
 export const SUBSCRIPTION_DURATION_DAYS = 30;
+export const DEFAULT_TRIAL_DAYS = 3;
 
 export function isMasterEmail(email: string | null | undefined): boolean {
   return (email || '').trim().toLowerCase() === MASTER_EMAIL;

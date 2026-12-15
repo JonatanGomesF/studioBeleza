@@ -130,7 +130,7 @@ create trigger trg_subscriptions_updated_at
   for each row execute function public.set_updated_at();
 
 -- Trigger automático: todo novo usuário criado no Auth entra na tabela subscriptions
--- iniciando como 'expired' (exceto o e-mail Master jonatan.jc1919@gmail.com)
+-- ganhando automaticamente 3 dias de teste grátis (exceto o e-mail Master jonatan.jc1919@gmail.com)
 create or replace function public.handle_new_user_subscription()
 returns trigger
 language plpgsql
@@ -144,13 +144,15 @@ declare
     new.raw_user_meta_data ->> 'full_name',
     split_part(v_email, '@', 1)
   );
-  v_status text := case
-    when v_email = 'jonatan.jc1919@gmail.com' then 'active'
-    else 'expired'
+  v_is_master boolean := (v_email = 'jonatan.jc1919@gmail.com');
+  v_status text := case when v_is_master then 'active' else 'trial' end;
+  v_trial_ends_at timestamptz := case
+    when v_is_master then null
+    else now() + interval '3 days'
   end;
 begin
-  insert into public.subscriptions (user_id, email, display_name, status)
-  values (new.id, v_email, v_name, v_status)
+  insert into public.subscriptions (user_id, email, display_name, status, trial_ends_at)
+  values (new.id, v_email, v_name, v_status, v_trial_ends_at)
   on conflict (user_id) do update
     set email = excluded.email,
         display_name = coalesce(public.subscriptions.display_name, excluded.display_name);
@@ -281,8 +283,8 @@ grant all on table public.subscriptions to service_role;
 
 grant execute on function public.has_valid_studio_access() to anon, authenticated, service_role;
 
--- Backfill de usuários já cadastrados em auth.users para subscriptions
-insert into public.subscriptions (user_id, email, display_name, status)
+-- Backfill de usuários já cadastrados em auth.users para subscriptions (3 dias de teste grátis)
+insert into public.subscriptions (user_id, email, display_name, status, trial_ends_at)
 select
   u.id,
   lower(coalesce(u.email, '')),
@@ -293,7 +295,11 @@ select
   ),
   case
     when lower(coalesce(u.email, '')) = 'jonatan.jc1919@gmail.com' then 'active'
-    else 'expired'
+    else 'trial'
+  end,
+  case
+    when lower(coalesce(u.email, '')) = 'jonatan.jc1919@gmail.com' then null
+    else now() + interval '3 days'
   end
 from auth.users u
 where u.email is not null
