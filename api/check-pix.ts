@@ -67,11 +67,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await supabaseAdmin.auth.getUser(token);
 
     if (userErr || !userData?.user) {
+      if (userErr?.message?.includes('Auth session missing')) {
+        return res.status(401).json({
+          error:
+            'Sua sessão foi encerrada (você saiu ou trocou de conta em outra aba). Clique em "Sair" e faça login novamente.',
+        });
+      }
       const host = supabaseUrl.replace(/^https?:\/\//i, '');
       return res.status(401).json({
         error: `Falha na autenticação (${
           userErr?.message || 'usuário não encontrado'
-        } • projeto: ${host}). Verifique SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY na Vercel ou faça login novamente.`,
+        } • projeto: ${host}). Faça login novamente.`,
       });
     }
 

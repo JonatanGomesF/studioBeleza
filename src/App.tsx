@@ -121,7 +121,7 @@ export const App: React.FC = () => {
     setForcePaywall(false);
     setAccess(null);
     if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' });
     }
     setRoute('showcase');
   };
