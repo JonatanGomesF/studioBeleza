@@ -10,21 +10,22 @@ function isMasterEmail(email: string | null | undefined): boolean {
   return (email || '').trim().toLowerCase() === MASTER_EMAIL;
 }
 
+function cleanEnv(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
 function getSupabaseAdmin() {
   const url = (
-    process.env.SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
+    cleanEnv(process.env.SUPABASE_URL) ||
+    cleanEnv(process.env.VITE_SUPABASE_URL) ||
     DEFAULT_SUPABASE_URL
   )
-    .trim()
     .replace(/\/rest\/v1\/?$/i, '')
     .replace(/\/+$/, '');
 
-  const serviceKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    ''
-  ).trim();
+  const serviceKey =
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_SECRET_KEY);
 
   if (!serviceKey) {
     throw new Error(
@@ -32,12 +33,15 @@ function getSupabaseAdmin() {
     );
   }
 
-  return createClient(url, serviceKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-    },
-  });
+  return {
+    url,
+    client: createClient(url, serviceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+    }),
+  };
 }
 
 interface MasterUserRecord {
@@ -71,14 +75,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .json({ error: 'Token de autenticação não informado.' });
     }
 
-    const supabaseAdmin = getSupabaseAdmin();
+    const { url: supabaseUrl, client: supabaseAdmin } = getSupabaseAdmin();
     const { data: userData, error: userErr } =
       await supabaseAdmin.auth.getUser(token);
 
     if (userErr || !userData?.user) {
-      return res
-        .status(401)
-        .json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
+      const host = supabaseUrl.replace(/^https?:\/\//i, '');
+      return res.status(401).json({
+        error: `Falha na autenticação (${
+          userErr?.message || 'usuário não encontrado'
+        } • projeto: ${host}). Verifique SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY na Vercel ou faça login novamente.`,
+      });
     }
 
     if (!isMasterEmail(userData.user.email)) {

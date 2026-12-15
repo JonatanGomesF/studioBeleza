@@ -142,14 +142,29 @@ export interface CreatePixResponse {
   error?: string;
 }
 
+async function resolveFreshAccessToken(fallbackToken: string): Promise<string> {
+  if (isSupabaseConfigured && supabase) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session?.access_token) {
+      return data.session.access_token;
+    }
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    if (refreshed.session?.access_token) {
+      return refreshed.session.access_token;
+    }
+  }
+  return fallbackToken;
+}
+
 export async function createMercadoPagoPix(
   accessToken: string
 ): Promise<CreatePixResponse> {
+  const token = await resolveFreshAccessToken(accessToken);
   const res = await fetch('/api/create-pix', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: `Bearer ${token}`,
     },
   });
   const payload = (await res.json().catch(() => ({}))) as CreatePixResponse;
@@ -170,11 +185,12 @@ export async function checkMercadoPagoPix(
   accessToken: string,
   paymentId?: string | null
 ): Promise<CheckPixResponse> {
+  const token = await resolveFreshAccessToken(accessToken);
   const res = await fetch('/api/check-pix', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ paymentId: paymentId || undefined }),
   });

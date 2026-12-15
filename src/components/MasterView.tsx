@@ -10,7 +10,7 @@ import {
   Shield,
   Users,
 } from 'lucide-react';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { MASTER_EMAIL } from '../services/subscriptionService';
 import { formatDateBR } from '../utils/format';
 
@@ -93,6 +93,14 @@ export const MasterView: React.FC<MasterViewProps> = ({ accessToken }) => {
   const [trialDays, setTrialDays] = useState('3');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
+  const getFreshToken = useCallback(async () => {
+    if (isSupabaseConfigured && supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) return data.session.access_token;
+    }
+    return accessToken;
+  }, [accessToken]);
+
   const loadUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -103,10 +111,11 @@ export const MasterView: React.FC<MasterViewProps> = ({ accessToken }) => {
     }
 
     try {
+      const token = await getFreshToken();
       const res = await fetch('/api/admin-subscriptions', {
         method: 'GET',
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${token}`,
         },
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -195,11 +204,12 @@ export const MasterView: React.FC<MasterViewProps> = ({ accessToken }) => {
     }
 
     try {
+      const token = await getFreshToken();
       const res = await fetch('/api/admin-subscriptions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ action, email: cleanEmail, days }),
       });

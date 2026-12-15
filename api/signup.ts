@@ -9,21 +9,22 @@ function isMasterEmail(email: string | null | undefined): boolean {
   return (email || '').trim().toLowerCase() === MASTER_EMAIL;
 }
 
+function cleanEnv(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^["']|["']$/g, '').trim();
+}
+
 function getSupabaseAdmin() {
   const url = (
-    process.env.SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
+    cleanEnv(process.env.SUPABASE_URL) ||
+    cleanEnv(process.env.VITE_SUPABASE_URL) ||
     DEFAULT_SUPABASE_URL
   )
-    .trim()
     .replace(/\/rest\/v1\/?$/i, '')
     .replace(/\/+$/, '');
 
-  const serviceKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.SUPABASE_SECRET_KEY ||
-    ''
-  ).trim();
+  const serviceKey =
+    cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY) ||
+    cleanEnv(process.env.SUPABASE_SECRET_KEY);
 
   if (!serviceKey) {
     throw new Error(
