@@ -1,56 +1,80 @@
+import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import {
-  DEFAULT_TRIAL_DAYS,
-  getSupabaseAdmin,
-  isMasterEmail,
-} from './_lib/auth';
+
+const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
+const DEFAULT_TRIAL_DAYS = 3;
+const DEFAULT_SUPABASE_URL = 'https://jibfxnipgedcqirkwclg.supabase.co';
+
+function isMasterEmail(email: string | null | undefined): boolean {
+  return (email || '').trim().toLowerCase() === MASTER_EMAIL;
+}
+
+function getSupabaseAdmin() {
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    DEFAULT_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  ).trim();
+
+  if (!serviceKey) {
+    throw new Error(
+      'Variável SUPABASE_SERVICE_ROLE_KEY (ou SUPABASE_SECRET_KEY) não configurada na Vercel.'
+    );
+  }
+
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Método não permitido.' });
-  }
-
-  const body =
-    typeof req.body === 'string'
-      ? (JSON.parse(req.body || '{}') as {
-          email?: string;
-          password?: string;
-          displayName?: string;
-        })
-      : ((req.body || {}) as {
-          email?: string;
-          password?: string;
-          displayName?: string;
-        });
-
-  const email = (body.email || '').trim().toLowerCase();
-  const password = body.password || '';
-  const displayName =
-    (body.displayName || '').trim() || email.split('@')[0] || 'Usuária';
-
-  if (!email || !email.includes('@')) {
-    return res.status(400).json({ error: 'Informe um e-mail válido.' });
-  }
-  if (password.length < 6) {
-    return res
-      .status(400)
-      .json({ error: 'A senha deve ter no mínimo 6 caracteres.' });
-  }
-
-  let supabaseAdmin;
   try {
-    supabaseAdmin = getSupabaseAdmin();
-  } catch (err) {
-    return res.status(500).json({
-      error:
-        err instanceof Error
-          ? err.message
-          : 'Erro de configuração do servidor.',
-    });
-  }
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Método não permitido.' });
+    }
 
-  try {
+    const body =
+      typeof req.body === 'string'
+        ? (JSON.parse(req.body || '{}') as {
+            email?: string;
+            password?: string;
+            displayName?: string;
+          })
+        : ((req.body || {}) as {
+            email?: string;
+            password?: string;
+            displayName?: string;
+          });
+
+    const email = (body.email || '').trim().toLowerCase();
+    const password = body.password || '';
+    const displayName =
+      (body.displayName || '').trim() || email.split('@')[0] || 'Usuária';
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Informe um e-mail válido.' });
+    }
+    if (password.length < 6) {
+      return res
+        .status(400)
+        .json({ error: 'A senha deve ter no mínimo 6 caracteres.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
       email,
       password,

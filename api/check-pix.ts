@@ -1,62 +1,124 @@
+import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import {
-  ACCESS_PRICE_BRL,
-  SUBSCRIPTION_DURATION_DAYS,
-  isMasterEmail,
-  requireAuthenticatedUser,
-} from './_lib/auth';
+
+const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
+const ACCESS_PRICE_BRL = 51;
+const SUBSCRIPTION_DURATION_DAYS = 30;
+const DEFAULT_SUPABASE_URL = 'https://jibfxnipgedcqirkwclg.supabase.co';
+
+function isMasterEmail(email: string | null | undefined): boolean {
+  return (email || '').trim().toLowerCase() === MASTER_EMAIL;
+}
+
+function getSupabaseAdmin() {
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    DEFAULT_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  ).trim();
+
+  if (!serviceKey) {
+    throw new Error(
+      'Variável SUPABASE_SERVICE_ROLE_KEY (ou SUPABASE_SECRET_KEY) não configurada na Vercel.'
+    );
+  }
+
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
-    return res.status(405).json({ error: 'Método não permitido.' });
-  }
-
-  const auth = await requireAuthenticatedUser(req, res);
-  if (!auth) return;
-
-  const { user, supabaseAdmin } = auth;
-  const email = (user.email || '').trim().toLowerCase();
-
-  if (isMasterEmail(email)) {
-    return res.status(200).json({ paid: true, status: 'active', mpStatus: 'approved' });
-  }
-
-  const { data: sub } = await supabaseAdmin
-    .from('subscriptions')
-    .select('*')
-    .eq('user_id', user.id)
-    .maybeSingle();
-
-  if (
-    sub &&
-    sub.status === 'active' &&
-    (!sub.subscription_expires_at ||
-      Date.parse(sub.subscription_expires_at) > Date.now())
-  ) {
-    return res.status(200).json({ paid: true, status: 'active', mpStatus: 'approved' });
-  }
-
-  const body =
-    typeof req.body === 'string'
-      ? (JSON.parse(req.body || '{}') as { paymentId?: string })
-      : ((req.body || {}) as { paymentId?: string });
-
-  const paymentId = (body.paymentId || sub?.mp_payment_id || '').trim();
-  if (!paymentId) {
-    return res.status(400).json({
-      error: 'Nenhum pagamento Pix pendente encontrado. Gere um novo QR Code.',
-    });
-  }
-
-  const mpAccessToken = (process.env.MERCADOPAGO_ACCESS_TOKEN || '').trim();
-  if (!mpAccessToken) {
-    return res.status(500).json({
-      error: 'MERCADOPAGO_ACCESS_TOKEN não configurado no servidor.',
-    });
-  }
-
   try {
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return res.status(405).json({ error: 'Método não permitido.' });
+    }
+
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+
+    if (!token) {
+      return res
+        .status(401)
+        .json({ error: 'Token de autenticação não informado.' });
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: userData, error: userErr } =
+      await supabaseAdmin.auth.getUser(token);
+
+    if (userErr || !userData?.user) {
+      return res
+        .status(401)
+        .json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
+    }
+
+    const user = userData.user;
+    const email = (user.email || '').trim().toLowerCase();
+
+    if (isMasterEmail(email)) {
+      return res
+        .status(200)
+        .json({ paid: true, status: 'active', mpStatus: 'approved' });
+    }
+
+    const { data: sub } = await supabaseAdmin
+      .from('subscriptions')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (
+      sub &&
+      sub.status === 'active' &&
+      (!sub.subscription_expires_at ||
+        Date.parse(sub.subscription_expires_at) > Date.now())
+    ) {
+      return res
+        .status(200)
+        .json({ paid: true, status: 'active', mpStatus: 'approved' });
+    }
+
+    const body =
+      typeof req.body === 'string'
+        ? (JSON.parse(req.body || '{}') as { paymentId?: string })
+        : ((req.body || {}) as { paymentId?: string });
+
+    const paymentId = (body.paymentId || sub?.mp_payment_id || '').trim();
+    if (!paymentId) {
+      return res.status(400).json({
+        error:
+          'Nenhum pagamento Pix pendente encontrado. Gere um novo QR Code.',
+      });
+    }
+
+    const mpAccessToken = (
+      process.env.MERCADOPAGO_ACCESS_TOKEN ||
+      process.env.MP_ACCESS_TOKEN ||
+      ''
+    ).trim();
+
+    if (!mpAccessToken) {
+      return res.status(500).json({
+        error: 'Variável MERCADOPAGO_ACCESS_TOKEN não configurada na Vercel.',
+      });
+    }
+
     const mpResponse = await fetch(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
       {
@@ -84,7 +146,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const mpStatus = mpData.status || 'pending';
     if (mpStatus === 'approved') {
-      // Garante que o pagamento pertence ao usuário autenticado quando external_reference existe
       if (mpData.external_reference && mpData.external_reference !== user.id) {
         return res.status(403).json({
           error: 'Pagamento informado não pertence à sua conta.',

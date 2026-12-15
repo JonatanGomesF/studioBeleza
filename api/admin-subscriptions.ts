@@ -1,10 +1,44 @@
+import { createClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import {
-  ACCESS_PRICE_BRL,
-  SUBSCRIPTION_DURATION_DAYS,
-  isMasterEmail,
-  requireAuthenticatedUser,
-} from './_lib/auth';
+
+const MASTER_EMAIL = 'jonatan.jc1919@gmail.com';
+const ACCESS_PRICE_BRL = 51;
+const SUBSCRIPTION_DURATION_DAYS = 30;
+const DEFAULT_SUPABASE_URL = 'https://jibfxnipgedcqirkwclg.supabase.co';
+
+function isMasterEmail(email: string | null | undefined): boolean {
+  return (email || '').trim().toLowerCase() === MASTER_EMAIL;
+}
+
+function getSupabaseAdmin() {
+  const url = (
+    process.env.SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    DEFAULT_SUPABASE_URL
+  )
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  ).trim();
+
+  if (!serviceKey) {
+    throw new Error(
+      'Variável SUPABASE_SERVICE_ROLE_KEY (ou SUPABASE_SECRET_KEY) não configurada na Vercel.'
+    );
+  }
+
+  return createClient(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
 
 interface MasterUserRecord {
   user_id: string;
@@ -20,29 +54,48 @@ interface MasterUserRecord {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (req.method !== 'GET' && req.method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    return res.status(405).json({ error: 'Método não permitido.' });
-  }
+  try {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      res.setHeader('Allow', 'GET, POST');
+      return res.status(405).json({ error: 'Método não permitido.' });
+    }
 
-  const auth = await requireAuthenticatedUser(req, res);
-  if (!auth) return;
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
 
-  const { user, supabaseAdmin } = auth;
-  if (!isMasterEmail(user.email)) {
-    return res.status(403).json({
-      error: 'Acesso restrito ao usuário Master.',
-    });
-  }
+    if (!token) {
+      return res
+        .status(401)
+        .json({ error: 'Token de autenticação não informado.' });
+    }
 
-  // Listar todos os usuários cadastrados + status de assinatura
-  if (req.method === 'GET') {
-    try {
-      const [{ data: authData, error: authErr }, { data: subsData, error: subsErr }] =
-        await Promise.all([
-          supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
-          supabaseAdmin.from('subscriptions').select('*'),
-        ]);
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: userData, error: userErr } =
+      await supabaseAdmin.auth.getUser(token);
+
+    if (userErr || !userData?.user) {
+      return res
+        .status(401)
+        .json({ error: 'Sessão inválida ou expirada. Faça login novamente.' });
+    }
+
+    if (!isMasterEmail(userData.user.email)) {
+      return res
+        .status(403)
+        .json({ error: 'Acesso restrito ao usuário Master.' });
+    }
+
+    // GET: listar todos os usuários cadastrados + assinaturas
+    if (req.method === 'GET') {
+      const [
+        { data: authData, error: authErr },
+        { data: subsData, error: subsErr },
+      ] = await Promise.all([
+        supabaseAdmin.auth.admin.listUsers({ perPage: 1000 }),
+        supabaseAdmin.from('subscriptions').select('*'),
+      ]);
 
       if (authErr) {
         return res.status(500).json({ error: authErr.message });
@@ -93,47 +146,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
 
       return res.status(200).json({ users });
-    } catch (err) {
-      return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Erro ao listar usuários.',
-      });
     }
-  }
 
-  // POST: grant_trial | activate | revoke
-  const body =
-    typeof req.body === 'string'
-      ? (JSON.parse(req.body || '{}') as {
-          action?: 'grant_trial' | 'activate' | 'revoke';
-          email?: string;
-          days?: number;
-        })
-      : ((req.body || {}) as {
-          action?: 'grant_trial' | 'activate' | 'revoke';
-          email?: string;
-          days?: number;
-        });
+    // POST: grant_trial | activate | revoke
+    const body =
+      typeof req.body === 'string'
+        ? (JSON.parse(req.body || '{}') as {
+            action?: 'grant_trial' | 'activate' | 'revoke';
+            email?: string;
+            days?: number;
+          })
+        : ((req.body || {}) as {
+            action?: 'grant_trial' | 'activate' | 'revoke';
+            email?: string;
+            days?: number;
+          });
 
-  const action = body.action;
-  const targetEmail = (body.email || '').trim().toLowerCase();
-  const requestedDays = Math.min(
-    365,
-    Math.max(1, Math.floor(Number(body.days) || 3))
-  );
+    const action = body.action;
+    const targetEmail = (body.email || '').trim().toLowerCase();
+    const requestedDays = Math.min(
+      365,
+      Math.max(1, Math.floor(Number(body.days) || 3))
+    );
 
-  if (!action || !['grant_trial', 'activate', 'revoke'].includes(action)) {
-    return res.status(400).json({ error: 'Ação inválida.' });
-  }
-  if (!targetEmail) {
-    return res.status(400).json({ error: 'Informe o e-mail cadastrado.' });
-  }
-  if (isMasterEmail(targetEmail)) {
-    return res
-      .status(400)
-      .json({ error: 'Não é possível alterar o acesso da conta Master.' });
-  }
+    if (!action || !['grant_trial', 'activate', 'revoke'].includes(action)) {
+      return res.status(400).json({ error: 'Ação inválida.' });
+    }
+    if (!targetEmail) {
+      return res.status(400).json({ error: 'Informe o e-mail cadastrado.' });
+    }
+    if (isMasterEmail(targetEmail)) {
+      return res
+        .status(400)
+        .json({ error: 'Não é possível alterar o acesso da conta Master.' });
+    }
 
-  try {
     const { data: authData, error: listErr } =
       await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
     if (listErr) {
@@ -207,7 +254,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (err) {
     return res.status(500).json({
       error:
-        err instanceof Error ? err.message : 'Erro ao atualizar assinatura.',
+        err instanceof Error
+          ? err.message
+          : 'Erro interno no servidor ao acessar Painel Master.',
     });
   }
 }
